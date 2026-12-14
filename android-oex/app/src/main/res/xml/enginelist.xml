@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Add more engines here anytime (just place their lib*.so inside jniLibs/arm64-v8a/) -->
+<enginelist>
+    <engine name="Reaper 1.0.0" filename="libreaper.so" target="arm64-v8a" />
+    <engine name="Reaper 1.0.0" filename="libreaper.so" target="armeabi-v7a" />
+</enginelist>

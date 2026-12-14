@@ -1,0 +1,13 @@
+REAPER PHASE 2 NNUE ARCHITECTURE SPEC (FOR BULLET TRAINER)
+==========================================================
+Input Features : 768 (12 piece types x 64 squares, King-agnostic / Chess768)
+Hidden Layer   : 512 (x2 perspectives: side-to-move + opponent)
+Activation     : SCReLU (Squared Clipped ReLU, clamped [0, 255])
+Output Layer   : 1 scalar centipawn evaluation
+Quantization   : QA = 255, QB = 64, SCALE = 400 (int16 weights)
+Binary Layout  :
+  1. ft_weights[768 * 512] (int16_t)
+  2. ft_bias[512]          (int16_t)
+  3. out_weights[2 * 512]  (int16_t)
+  4. out_bias              (int16_t)
+Total Size     : ~789 KB (fast on mobile CPUs, zero lag, ~3100+ Elo when trained!)

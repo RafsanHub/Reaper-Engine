@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.reaperchess.oex'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.reaperchess.oex"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    buildTypes {
+        release { minifyEnabled false }
+    }
+
+    // Critical for Android 10+: keeps libreaper.so extracted & executable in nativeLibraryDir
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -1,0 +1,59 @@
+name: Build Reaper 1.0.0 (Linux + Android OEX APK)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-reaper:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Reaper-Chess
+        uses: actions/checkout@v4
+
+      - name: Build & Verify Linux Engine (Perft + Bench)
+        run: |
+          make
+          printf "perft 5\nbench\nquit\n" | ./reaper | tee verify.log
+          grep -q "4865609" verify.log
+
+      - name: Compile Android Native Binaries (arm64-v8a & armeabi-v7a)
+        run: |
+          NDK_BIN="${ANDROID_NDK_LATEST_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p android-oex/app/src/main/jniLibs/arm64-v8a
+          mkdir -p android-oex/app/src/main/jniLibs/armeabi-v7a
+
+          "$NDK_BIN/aarch64-linux-android24-clang++" -O3 -std=c++17 -static-libstdc++ -pthread \
+            src/*.cpp -o android-oex/app/src/main/jniLibs/arm64-v8a/libreaper.so
+
+          "$NDK_BIN/armv7a-linux-androideabi24-clang++" -O3 -std=c++17 -static-libstdc++ -pthread \
+            src/*.cpp -o android-oex/app/src/main/jniLibs/armeabi-v7a/libreaper.so
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Reaper OEX APK
+        working-directory: android-oex
+        run: gradle assembleDebug
+
+      - name: Upload Reaper-1.0.0 OEX APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reaper-1.0.0-OEX-APK
+          path: android-oex/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload Reaper-1.0.0 Linux Binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reaper-1.0.0-Linux
+          path: reaper
