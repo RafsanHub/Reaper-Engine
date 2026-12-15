@@ -1,0 +1,13 @@
+=== REAPER 1.0.0: PC <-> KAGGLE PORTABLE TRAINING GUIDE ===
+
+1. PC theke "Export_For_Kaggle.bat" double-click korle "Upload_To_Kaggle.zip" toiri hobe.
+2. Kaggle-e notun Notebook kholo (Accelerator: GPU T4 x2 ba P100 on koro).
+3. "Add Input -> Upload -> New Dataset" diye "Upload_To_Kaggle.zip" upload koro (naam dao: reaper-train).
+4. Notebook-er ekta cell-e nicher 2 line paste kore Run dao:
+
+!cp -r /kaggle/input/reaper-train/* /kaggle/working/
+!python /kaggle/working/training/train_reaper.py --dir /kaggle/working --max-minutes 300
+
+5. Kaggle shesh hole "/kaggle/working" theke "reaper_state.pt", "reaper.rnue", "reaper_data.bin" download kore
+   PC-r "D:\Reaper_Train" folder-e paste kore dilei PC abar thik okhan theke continue korbe!
+   Ar trained "reaper.rnue" file-ti PC reaper.exe o Android OEX dutotei direct kaj korbe!

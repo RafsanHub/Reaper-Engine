@@ -30,8 +30,18 @@ constexpr U64 NOT_H_FILE  = 0x7f7f7f7f7f7f7f7fULL;
 constexpr U64 NOT_AB_FILE = 0xfcfcfcfcfcfcfcfcULL;
 constexpr U64 NOT_GH_FILE = 0x3f3f3f3f3f3f3f3fULL;
 
+#if defined(_MSC_VER)
+#include <intrin.h>
+inline int lsb(U64 b) {
+    unsigned long idx;
+    _BitScanForward64(&idx, b);
+    return (int)idx;
+}
+inline int popcount(U64 b) { return (int)__popcnt64(b); }
+#else
 inline int lsb(U64 b)      { return __builtin_ctzll(b); }
 inline int popcount(U64 b) { return __builtin_popcountll(b); }
+#endif
 inline int pop_lsb(U64& b) { int sq = lsb(b); b &= b - 1; return sq; }
 inline U64 bit(int sq)     { return 1ULL << sq; }
 

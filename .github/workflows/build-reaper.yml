@@ -1,4 +1,4 @@
-name: Build Reaper 1.0.0 (Linux + Android OEX APK)
+name: Build Reaper 1.0.0 (Windows EXE + Linux + Android OEX APK)
 
 on:
   push:
@@ -57,3 +57,29 @@ jobs:
         with:
           name: Reaper-1.0.0-Linux
           path: reaper
+
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Reaper-Chess
+        uses: actions/checkout@v4
+
+      - name: Setup MSVC Compiler
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Compile Standalone reaper.exe (No DLLs)
+        run: cl /O2 /std:c++17 /EHsc /MT src\*.cpp /Fe:reaper.exe
+
+      - name: Verify Windows Engine (Perft 5)
+        shell: pwsh
+        run: |
+          $out = "perft 5`nquit`n" | .\reaper.exe
+          $out
+          if (-not ($out -match "4865609")) { exit 1 }
+
+      - name: Upload Reaper-1.0.0 Windows EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reaper-1.0.0-Windows-EXE
+          path: reaper.exe

@@ -25,7 +25,10 @@ static inline int feature_index(int piece, int sq, int perspective) {
 bool load_network(const std::string& path) {
     std::ifstream ifs(path, std::ios::binary);
     if (!ifs.is_open()) { loaded = false; return false; }
-    ifs.read(reinterpret_cast<char*>(&net), sizeof(Network));
+    ifs.read(reinterpret_cast<char*>(net.ft_weights),  sizeof(net.ft_weights));
+    ifs.read(reinterpret_cast<char*>(net.ft_bias),     sizeof(net.ft_bias));
+    ifs.read(reinterpret_cast<char*>(net.out_weights), sizeof(net.out_weights));
+    ifs.read(reinterpret_cast<char*>(&net.out_bias),   sizeof(net.out_bias));
     loaded = ifs.good();
     return loaded;
 }

@@ -5,6 +5,7 @@
 #include "tt.h"
 #include "search.h"
 #include "nnue.h"
+#include "eval.h"
 
 #include <iostream>
 #include <sstream>
@@ -150,6 +151,8 @@ void uci_loop() {
             join_search();
         } else if (cmd == "d") {
             board.print_board();
+        } else if (cmd == "eval") {
+            std::cout << "eval = " << evaluate(board) << " cp (" << ((options.use_nnue && NNUE::loaded) ? "NNUE" : "HCE") << ")" << std::endl;
         } else if (cmd == "perft") {
             join_search();
             int d = 5; iss >> d;
