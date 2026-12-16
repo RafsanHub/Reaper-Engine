@@ -1,5 +1,5 @@
 #pragma once
-// Core types, move encoding, bitboard helpers, and UCI engine options.
+// Reaper 1.1.0 Pro — Core types, move encoding, bitboard helpers, and UCI engine options.
 
 #include <cstdint>
 #include <string>
@@ -88,10 +88,10 @@ struct EngineOptions {
     int threads       = 1;      // Lazy SMP search threads
     int multi_pv      = 1;      // Number of best lines to analyze
     int move_overhead = 20;     // Safety time buffer in ms for Android/GUI lag
-    int aggression    = 135;    // 100=balanced, 135=Reaper escalating attack, 200=max sacrifice
+    int aggression    = 135;    // 100=pure objective, 135=Reaper sharp attack, 200=max sacrifice
     int contempt      = 20;     // Draw avoidance factor (centipawns)
     bool own_book     = true;   // Phase 1 built-in solid defense opening book
-    bool use_nnue     = false;  // Phase 2 switch: enable trained NNUE brain
+    bool use_nnue     = false;  // Auto-enabled when reaper.rnue (or embedded net) is loaded
     std::string eval_file = "reaper.rnue";
 };
 

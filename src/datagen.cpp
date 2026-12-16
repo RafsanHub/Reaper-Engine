@@ -12,6 +12,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <mutex>
 #include <random>
 #include <thread>
@@ -48,9 +49,11 @@ inline TrainSample pack_board(const Board& b, int white_score, int ply) {
     return s;
 }
 
-constexpr int DG_TT_BITS = 17; // 131072 entries (~2.5 MB per thread)
-constexpr int DG_TT_SIZE = 1 << DG_TT_BITS;
-constexpr int DG_TT_MASK = DG_TT_SIZE - 1;
+constexpr int DG_TT_BITS   = 18; // 262,144 entries (~5 MB per thread)
+constexpr int DG_TT_SIZE   = 1 << DG_TT_BITS;
+constexpr int DG_TT_MASK   = DG_TT_SIZE - 1;
+constexpr int DG_CORR_SIZE = 8192;
+constexpr int DG_CORR_MASK = DG_CORR_SIZE - 1;
 
 enum : uint8_t { DG_NONE = 0, DG_EXACT = 1, DG_LOWER = 2, DG_UPPER = 3 };
 
@@ -78,10 +81,12 @@ struct LocalSearcher {
     std::vector<DgTTEntry> tt;
     Move killers[2][MAX_PLY]{};
     int  history[12][64]{};
+    int16_t pawn_corr[2][DG_CORR_SIZE]{};
+    NNUE::Accumulator acc_stack[MAX_PLY + 6];
     U64  rep_keys[512]{};
     int  rep_len = 0;
     U64  nodes = 0;
-    U64  max_nodes = 5000;
+    U64  max_nodes = 10000;
     bool stopped = false;
     Move root_best = 0;
 
@@ -94,6 +99,7 @@ struct LocalSearcher {
         std::fill(tt.begin(), tt.end(), DgTTEntry{});
         std::memset(killers, 0, sizeof(killers));
         std::memset(history, 0, sizeof(history));
+        std::memset(pawn_corr, 0, sizeof(pawn_corr));
     }
 
     inline bool is_rep(U64 key, int halfmove) const {
@@ -108,6 +114,23 @@ struct LocalSearcher {
             return false;
         int minor = popcount(b.bitboards[WN] | b.bitboards[BN] | b.bitboards[WB] | b.bitboards[BB]);
         return minor <= 1;
+    }
+
+    inline int eval_node(const Board& b, int ply) const {
+        const NNUE::Accumulator* acc = (options.use_nnue && NNUE::loaded) ? &acc_stack[ply] : nullptr;
+        return evaluate(b, acc);
+    }
+
+    inline int adj_eval(const Board& b, int raw) const {
+        int c = pawn_corr[b.side][b.pawn_key & DG_CORR_MASK];
+        return std::clamp(raw + c / 16, -MATE_BOUND + 500, MATE_BOUND - 500);
+    }
+
+    inline void upd_corr(const Board& b, int depth, int diff) {
+        int16_t& e = pawn_corr[b.side][b.pawn_key & DG_CORR_MASK];
+        int w = std::min(depth * depth + 2 * depth + 1, 128);
+        int sc = std::clamp(diff * 16, -2048, 2048);
+        e = (int16_t)std::clamp(((int)e * (256 - w) + sc * w) / 256, -4096, 4096);
     }
 
     void score_moves(const Board& b, MoveList& list, Move tt_move, int ply) const {
@@ -144,9 +167,9 @@ struct LocalSearcher {
     int qsearch(const Board& b, int alpha, int beta, int ply) {
         nodes++;
         if (nodes >= max_nodes) { stopped = true; return 0; }
-        if (ply >= MAX_PLY - 1) return evaluate(b);
+        if (ply >= MAX_PLY - 1) return adj_eval(b, eval_node(b, ply));
 
-        int stand_pat = evaluate(b);
+        int stand_pat = adj_eval(b, eval_node(b, ply));
         if (stand_pat >= beta) return beta;
         if (stand_pat > alpha) alpha = stand_pat;
         if (stand_pat + 1050 < alpha) return alpha;
@@ -155,12 +178,14 @@ struct LocalSearcher {
         generate_moves(b, list, true);
         score_moves(b, list, 0, ply);
 
+        bool use_nn = (options.use_nnue && NNUE::loaded);
         for (int i = 0; i < list.count; i++) {
             pick_best(list, i);
             Move m = list.moves[i];
             if (move_is_cap(m) && move_promo(m) == NO_PIECE && !b.see_ge(m, 0)) continue;
             Board next = b;
             if (!next.make_move(m)) continue;
+            if (use_nn) NNUE::apply_move(acc_stack[ply], acc_stack[ply + 1], b, m);
             int sc = -qsearch(next, -beta, -alpha, ply + 1);
             if (stopped) return 0;
             if (sc >= beta) return beta;
@@ -178,7 +203,7 @@ struct LocalSearcher {
             beta  = std::min(beta,   MATE_SCORE - ply - 1);
             if (alpha >= beta) return alpha;
         }
-        if (ply >= MAX_PLY - 1) return evaluate(b);
+        if (ply >= MAX_PLY - 1) return adj_eval(b, eval_node(b, ply));
 
         bool in_chk = b.in_check();
         if (in_chk) depth++;
@@ -201,18 +226,19 @@ struct LocalSearcher {
             }
         }
 
-        int static_eval = in_chk ? -INF : evaluate(b);
+        int raw_eval = in_chk ? -INF : eval_node(b, ply);
+        int static_eval = in_chk ? -INF : adj_eval(b, raw_eval);
 
-        // RFP
         if (!is_pv && !in_chk && depth <= 6 && std::abs(beta) < MATE_BOUND) {
             if (static_eval - 80 * depth >= beta) return static_eval;
         }
 
-        // NMP
+        bool use_nn = (options.use_nnue && NNUE::loaded);
         if (allow_null && !is_pv && !in_chk && depth >= 3 && static_eval >= beta && b.has_non_pawn_material(b.side)) {
             int R = 2 + depth / 4;
             Board nb = b;
             nb.make_null_move();
+            if (use_nn) acc_stack[ply + 1] = acc_stack[ply];
             int nsc = -negamax(nb, depth - 1 - R, -beta, -beta + 1, ply + 1, false);
             if (stopped) return 0;
             if (nsc >= beta) return nsc >= MATE_BOUND ? beta : nsc;
@@ -241,6 +267,7 @@ struct LocalSearcher {
             if (!next.make_move(m)) continue;
             legal++;
 
+            if (use_nn) NNUE::apply_move(acc_stack[ply], acc_stack[ply + 1], b, m);
             if (rep_len < 510) rep_keys[rep_len++] = next.hash_key;
 
             int sc;
@@ -286,6 +313,14 @@ struct LocalSearcher {
 
         if (legal == 0) return in_chk ? (-MATE_SCORE + ply) : 0;
 
+        uint8_t bnd = (best_v >= beta) ? DG_LOWER : (best_v > orig_alpha ? DG_EXACT : DG_UPPER);
+        if (!in_chk && (best_m == 0 || (!move_is_cap(best_m) && move_promo(best_m) == NO_PIECE)) &&
+            std::abs(best_v) < MATE_BOUND - 100) {
+            if ((bnd == DG_EXACT) || (bnd == DG_LOWER && best_v > static_eval) || (bnd == DG_UPPER && best_v < static_eval)) {
+                upd_corr(b, depth, best_v - raw_eval);
+            }
+        }
+
         int tt_sc = best_v;
         if (tt_sc > MATE_BOUND) tt_sc += ply;
         else if (tt_sc < -MATE_BOUND) tt_sc -= ply;
@@ -293,7 +328,7 @@ struct LocalSearcher {
         tte.move = best_m;
         tte.score = (int16_t)tt_sc;
         tte.depth = (int8_t)depth;
-        tte.bound = (best_v >= beta) ? DG_LOWER : (best_v > orig_alpha ? DG_EXACT : DG_UPPER);
+        tte.bound = bnd;
 
         if (ply == 0 && best_m != 0) root_best = best_m;
         return best_v;
@@ -305,6 +340,10 @@ struct LocalSearcher {
         stopped = false;
         root_best = 0;
 
+        if (options.use_nnue && NNUE::loaded) {
+            NNUE::refresh(acc_stack[0], b);
+        }
+
         MoveList list;
         generate_moves(b, list, false);
         for (int i = 0; i < list.count; i++) {
@@ -314,7 +353,7 @@ struct LocalSearcher {
         if (root_best == 0) return {0, 0};
 
         int best_sc = 0;
-        for (int d = 1; d <= 14; d++) {
+        for (int d = 1; d <= 18; d++) {
             int sc = negamax(b, d, -INF, INF, 0, true);
             if (stopped && d > 1) break;
             best_sc = sc;
@@ -328,17 +367,20 @@ struct LocalSearcher {
 
 int run_datagen(int num_games, uint64_t nodes_per_move, int num_threads,
                 const std::string& out_file, const std::string& nnue_file, uint64_t base_seed) {
+    // Use balanced objective eval during self-play training data generation so NNUE learns pure chess truth
+    options.aggression = 100;
+
     if (nnue_file != "none" && !nnue_file.empty()) {
         if (NNUE::load_network(nnue_file)) {
             options.use_nnue = true;
-            std::cout << "[Reaper 1.0.0 Datagen] Loaded NNUE: " << nnue_file << "\n" << std::flush;
+            std::cout << "[Reaper 1.1.0 Pro Datagen] Loaded Incremental SIMD NNUE: " << nnue_file << "\n" << std::flush;
         } else {
             options.use_nnue = false;
-            std::cout << "[Reaper 1.0.0 Datagen] NNUE not found, using Phase-1 Attacking HCE.\n" << std::flush;
+            std::cout << "[Reaper 1.1.0 Pro Datagen] NNUE not found, using Phase-1 HCE.\n" << std::flush;
         }
     } else {
         options.use_nnue = false;
-        std::cout << "[Reaper 1.0.0 Datagen] Using Reaper Phase-1 Attacking HCE bootstrap.\n" << std::flush;
+        std::cout << "[Reaper 1.1.0 Pro Datagen] Using Reaper Phase-1 HCE bootstrap.\n" << std::flush;
     }
 
     num_threads = std::max(1, num_threads);
@@ -357,7 +399,7 @@ int run_datagen(int num_games, uint64_t nodes_per_move, int num_threads,
 
     auto worker = [&](int tid) {
         std::mt19937_64 rng(base_seed + (uint64_t)tid * 0x9E3779B97F4A7C15ULL + 1337ULL);
-        LocalSearcher searcher;
+        auto searcher = std::make_unique<LocalSearcher>();
         std::vector<TrainSample> buf;
         buf.reserve(256);
 
@@ -367,12 +409,12 @@ int run_datagen(int num_games, uint64_t nodes_per_move, int num_threads,
 
             Board pos;
             pos.parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
-            searcher.clear();
-            searcher.rep_len = 0;
-            searcher.rep_keys[searcher.rep_len++] = pos.hash_key;
+            searcher->clear();
+            searcher->rep_len = 0;
+            searcher->rep_keys[searcher->rep_len++] = pos.hash_key;
             buf.clear();
 
-            // 8..10 random legal opening plies for high position diversity
+            // 8..10 random legal opening plies for huge position diversity
             int rand_plies = 8 + (int)(rng() % 3);
             bool aborted = false;
             for (int p = 0; p < rand_plies; p++) {
@@ -387,20 +429,27 @@ int run_datagen(int num_games, uint64_t nodes_per_move, int num_threads,
                 if (legal.empty()) { aborted = true; break; }
                 Move rm = legal[rng() % legal.size()];
                 pos.make_move(rm);
-                if (searcher.rep_len < 510) searcher.rep_keys[searcher.rep_len++] = pos.hash_key;
+                if (searcher->rep_len < 510) searcher->rep_keys[searcher->rep_len++] = pos.hash_key;
             }
             if (aborted) { games_finished.fetch_add(1); continue; }
+
+            // Skip wildly lopsided random openings (> 500 cp blunder in random moves)
+            auto [chk_m, chk_sc] = searcher->search(pos, std::min<U64>(nodes_per_move, 2000));
+            if (chk_m == 0 || std::abs(chk_sc) > 550) {
+                games_finished.fetch_add(1);
+                continue;
+            }
 
             int result = 1; // 0=BlackWin, 1=Draw, 2=WhiteWin
             int w_streak = 0, b_streak = 0, d_streak = 0;
 
-            for (int ply = rand_plies; ply < 300; ply++) {
+            for (int ply = rand_plies; ply < 320; ply++) {
                 if (pos.halfmove >= 100 || LocalSearcher::is_insufficient(pos) ||
-                    searcher.is_rep(pos.hash_key, pos.halfmove)) {
+                    searcher->is_rep(pos.hash_key, pos.halfmove)) {
                     result = 1;
                     break;
                 }
-                auto [bm, sc] = searcher.search(pos, nodes_per_move);
+                auto [bm, sc] = searcher->search(pos, nodes_per_move);
                 if (bm == 0) {
                     result = pos.in_check() ? (pos.side == WHITE ? 0 : 2) : 1;
                     break;
@@ -408,8 +457,14 @@ int run_datagen(int num_games, uint64_t nodes_per_move, int num_threads,
 
                 int white_sc = (pos.side == WHITE) ? sc : -sc;
                 bool quiet = !move_is_cap(bm) && (move_promo(bm) == NO_PIECE);
+
+                // Stockfish nnue-pytorch smart filtering:
+                // - Skip checks, captures, promotions, mate scores
+                // - Downsample heavily decided positions (|score| >= 1000 kept 30% of the time)
                 if (ply >= rand_plies + 2 && quiet && !pos.in_check() && std::abs(sc) < 8000) {
-                    buf.push_back(pack_board(pos, white_sc, ply));
+                    bool keep = true;
+                    if (std::abs(sc) >= 1000 && (rng() % 100) >= 30) keep = false;
+                    if (keep) buf.push_back(pack_board(pos, white_sc, ply));
                 }
 
                 if (white_sc >= 1200) { w_streak++; b_streak = 0; d_streak = 0; }
@@ -417,12 +472,12 @@ int run_datagen(int num_games, uint64_t nodes_per_move, int num_threads,
                 else if (ply >= 70 && std::abs(white_sc) <= 15) { d_streak++; w_streak = 0; b_streak = 0; }
                 else { w_streak = 0; b_streak = 0; d_streak = 0; }
 
-                if (w_streak >= 5) { result = 2; break; }
-                if (b_streak >= 5) { result = 0; break; }
+                if (w_streak >= 5)  { result = 2; break; }
+                if (b_streak >= 5)  { result = 0; break; }
                 if (d_streak >= 10) { result = 1; break; }
 
                 pos.make_move(bm);
-                if (searcher.rep_len < 510) searcher.rep_keys[searcher.rep_len++] = pos.hash_key;
+                if (searcher->rep_len < 510) searcher->rep_keys[searcher->rep_len++] = pos.hash_key;
             }
 
             for (auto& s : buf) s.result = (uint8_t)result;

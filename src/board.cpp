@@ -12,10 +12,21 @@ static constexpr int castle_rights_table[64] = {
 };
 static constexpr int see_values[7] = { 100, 320, 330, 500, 950, 20000, 0 };
 
+inline void xor_piece_keys(U64& hash_key, U64& pawn_key, U64 non_pawn_key[2], int piece, int sq) {
+    U64 k = zobrist_pieces[piece][sq];
+    hash_key ^= k;
+    int pt = piece % 6;
+    if (pt == 0) pawn_key ^= k;
+    else non_pawn_key[piece >= 6 ? BLACK : WHITE] ^= k;
+}
+
 void Board::clear() {
     std::memset(bitboards, 0, sizeof(bitboards));
     std::memset(occupancies, 0, sizeof(occupancies));
-    side = WHITE; enpassant = NO_SQ; castle = 0; halfmove = 0; fullmove = 1; hash_key = 0ULL;
+    side = WHITE; enpassant = NO_SQ; castle = 0; halfmove = 0; fullmove = 1;
+    hash_key = 0ULL;
+    pawn_key = 0ULL;
+    non_pawn_key[0] = non_pawn_key[1] = 0ULL;
 }
 
 U64 Board::compute_hash() const {
@@ -28,6 +39,21 @@ U64 Board::compute_hash() const {
     h ^= zobrist_castle[castle];
     if (side == BLACK) h ^= zobrist_side;
     return h;
+}
+
+void Board::recompute_corr_keys() {
+    pawn_key = 0ULL;
+    non_pawn_key[0] = non_pawn_key[1] = 0ULL;
+    for (int p = 0; p < 12; p++) {
+        U64 bb = bitboards[p];
+        int pt = p % 6;
+        int col = (p >= 6) ? BLACK : WHITE;
+        while (bb) {
+            U64 k = zobrist_pieces[p][pop_lsb(bb)];
+            if (pt == 0) pawn_key ^= k;
+            else non_pawn_key[col] ^= k;
+        }
+    }
 }
 
 int Board::piece_on(int sq) const {
@@ -59,6 +85,13 @@ bool Board::in_check() const {
 bool Board::has_non_pawn_material(int c) const {
     return (c == WHITE) ? ((bitboards[WN] | bitboards[WB] | bitboards[WR] | bitboards[WQ]) != 0)
                         : ((bitboards[BN] | bitboards[BB] | bitboards[BR] | bitboards[BQ]) != 0);
+}
+
+int Board::non_pawn_material_total() const {
+    return 320 * popcount(bitboards[WN] | bitboards[BN])
+         + 330 * popcount(bitboards[WB] | bitboards[BB])
+         + 500 * popcount(bitboards[WR] | bitboards[BR])
+         + 950 * popcount(bitboards[WQ] | bitboards[BQ]);
 }
 
 U64 Board::attackers_to(int sq, U64 occ) const {
@@ -139,6 +172,7 @@ void Board::parse_fen(const std::string& fen) {
     for (int p = BP; p <= BK; p++) occupancies[BLACK] |= bitboards[p];
     occupancies[BOTH] = occupancies[WHITE] | occupancies[BLACK];
     hash_key = compute_hash();
+    recompute_corr_keys();
 }
 
 bool Board::make_move(Move m) {
@@ -151,7 +185,8 @@ bool Board::make_move(Move m) {
     U64 from_to = bit(from) | bit(to);
     bitboards[piece]  ^= from_to;
     occupancies[side] ^= from_to;
-    hash_key ^= zobrist_pieces[piece][from] ^ zobrist_pieces[piece][to];
+    xor_piece_keys(hash_key, pawn_key, non_pawn_key, piece, from);
+    xor_piece_keys(hash_key, pawn_key, non_pawn_key, piece, to);
     halfmove = (piece == WP || piece == BP || cap) ? 0 : (halfmove + 1);
 
     if (cap) {
@@ -160,14 +195,14 @@ bool Board::make_move(Move m) {
             int cap_p  = (side == WHITE) ? BP : WP;
             bitboards[cap_p]      ^= bit(cap_sq);
             occupancies[side ^ 1] ^= bit(cap_sq);
-            hash_key ^= zobrist_pieces[cap_p][cap_sq];
+            xor_piece_keys(hash_key, pawn_key, non_pawn_key, cap_p, cap_sq);
         } else {
             int start_p = (side == WHITE) ? BP : WP;
             for (int p = start_p; p < start_p + 6; p++) {
                 if (bitboards[p] & bit(to)) {
                     bitboards[p]          ^= bit(to);
                     occupancies[side ^ 1] ^= bit(to);
-                    hash_key ^= zobrist_pieces[p][to];
+                    xor_piece_keys(hash_key, pawn_key, non_pawn_key, p, to);
                     break;
                 }
             }
@@ -177,7 +212,8 @@ bool Board::make_move(Move m) {
     if (promo != NO_PIECE) {
         bitboards[piece] ^= bit(to);
         bitboards[promo] ^= bit(to);
-        hash_key ^= zobrist_pieces[piece][to] ^ zobrist_pieces[promo][to];
+        xor_piece_keys(hash_key, pawn_key, non_pawn_key, piece, to);
+        xor_piece_keys(hash_key, pawn_key, non_pawn_key, promo, to);
     }
 
     if (cas) {
@@ -189,7 +225,8 @@ bool Board::make_move(Move m) {
         U64 r_ft = bit(r_from) | bit(r_to);
         bitboards[r_piece] ^= r_ft;
         occupancies[side]  ^= r_ft;
-        hash_key ^= zobrist_pieces[r_piece][r_from] ^ zobrist_pieces[r_piece][r_to];
+        xor_piece_keys(hash_key, pawn_key, non_pawn_key, r_piece, r_from);
+        xor_piece_keys(hash_key, pawn_key, non_pawn_key, r_piece, r_to);
     }
 
     enpassant = dp ? ((side == WHITE) ? (to - 8) : (to + 8)) : NO_SQ;

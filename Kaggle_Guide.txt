@@ -1,13 +1,24 @@
-=== REAPER 1.0.0: PC <-> KAGGLE PORTABLE TRAINING GUIDE ===
+=== REAPER 1.1.0 PRO: 10.5-HOUR KAGGLE TURBO GUIDE (3 CLICKS) ===
 
-1. PC theke "Export_For_Kaggle.bat" double-click korle "Upload_To_Kaggle.zip" toiri hobe.
-2. Kaggle-e notun Notebook kholo (Accelerator: GPU T4 x2 ba P100 on koro).
-3. "Add Input -> Upload -> New Dataset" diye "Upload_To_Kaggle.zip" upload koro (naam dao: reaper-train).
-4. Notebook-er ekta cell-e nicher 2 line paste kore Run dao:
+[STEP 1 - PC]
+1. Ei folder-e "Export_For_Kaggle.bat" double-click koro.
+   Eta tomar 600-cycle brain (reaper.rnue + reaper_state.pt + reaper_data.bin)
+   shoho "Upload_To_Kaggle.zip" baniye debe.
 
-!cp -r /kaggle/input/reaper-train/* /kaggle/working/
-!python /kaggle/working/training/train_reaper.py --dir /kaggle/working --max-minutes 300
+[STEP 2 - KAGGLE]
+2. Kaggle.com -> Create -> New Notebook.
+3. Top-left menu: File -> Import Notebook -> "Reaper_Kaggle_Turbo.ipynb" select koro.
+4. Right sidebar:
+   - Accelerator -> "GPU T4 x2" (ba "GPU P100") select koro.
+   - "+ Add Input" -> Upload -> New Dataset -> "Upload_To_Kaggle.zip" upload koro (naam: reaper-pro).
+5. Top-right: "Save Version" -> "Save & Run All (Commit)" click koro!
+   Ekhon PC off kore dileo cholbe! Kaggle background-e 10 ghonta 20 minute
+   (15,000 nodes/move + AVX2 SIMD + Cosine LR + EMA) train kore safe-e save korbe!
 
-5. Kaggle shesh hole "/kaggle/working" theke "reaper_state.pt", "reaper.rnue", "reaper_data.bin" download kore
-   PC-r "D:\Reaper_Train" folder-e paste kore dilei PC abar thik okhan theke continue korbe!
-   Ar trained "reaper.rnue" file-ti PC reaper.exe o Android OEX dutotei direct kaj korbe!
+[STEP 3 - DOWNLOAD & USE ON PC + ANDROID APK]
+6. 10.5 ghonta por Kaggle Notebook -> Output tab theke "Reaper_Kaggle_Output.zip"
+   download kore unzip kore "D:\Reaper_Train\Reaper-1.0.0-Ready" folder-e paste koro.
+7. PC-te khelte: "reaper.exe" ar "reaper.rnue" ek-i folder-e thaklei auto load hobe!
+8. Android APK-te brain dhokate: trained "reaper.rnue" shoho ei pura folder zip kore
+   Zip2Git diye GitHub-e sync korlei GitHub Actions auto "reaper.rnue" bhitore dhukiye
+   notun "Reaper-1.1.0-Pro-OEX-APK" ar "Reaper-1.1.0-Pro-Windows-EXE" baniye debe!

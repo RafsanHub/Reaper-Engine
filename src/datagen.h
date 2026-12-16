@@ -1,5 +1,5 @@
 #pragma once
-// Fast Multi-Threaded Self-Play Data Generator for Reaper 1.0.0 NNUE Training (PC <-> Kaggle)
+// Reaper 1.1.0 Pro — High-Depth Incremental-NNUE Self-Play Data Generator
 
 #include <cstdint>
 #include <string>

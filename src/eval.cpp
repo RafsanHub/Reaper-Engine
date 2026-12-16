@@ -75,9 +75,61 @@ static inline int chebyshev_dist(int sq1, int sq2) {
     return std::max(std::abs((sq1 >> 3) - (sq2 >> 3)), std::abs((sq1 & 7) - (sq2 & 7)));
 }
 
-int evaluate(const Board& b) {
-    // Phase 2 NNUE Brain: automatically takes over once a trained .rnue file is loaded
-    if (options.use_nnue && NNUE::loaded) return NNUE::evaluate(b);
+// Fast lightweight King-Attack & Brilliancy bias for NNUE mode when Aggression > 100.
+// Gently rewards coordinated attacks on the enemy king zone without ever causing blunders.
+static inline int nnue_aggression_bonus(const Board& b) {
+    int agg_excess = options.aggression - 100;
+    if (agg_excess <= 0) return 0;
+
+    int w_ksq = lsb(b.bitboards[WK]);
+    int b_ksq = lsb(b.bitboards[BK]);
+    U64 occ   = b.occupancies[BOTH];
+
+    auto side_pressure = [&](int side, int enemy_ksq) -> int {
+        int off = (side == WHITE) ? 0 : 6;
+        U64 kz = king_zone_masks[enemy_ksq];
+        int atk_cnt = 0, units = 0;
+
+        U64 n = b.bitboards[off + 1];
+        while (n) { U64 h = knight_attacks[pop_lsb(n)] & kz; if (h) { atk_cnt++; units += popcount(h) * 2; } }
+
+        U64 bi = b.bitboards[off + 2];
+        while (bi) { U64 h = get_bishop_attacks(pop_lsb(bi), occ) & kz; if (h) { atk_cnt++; units += popcount(h) * 2; } }
+
+        U64 r = b.bitboards[off + 3];
+        while (r) { U64 h = get_rook_attacks(pop_lsb(r), occ) & kz; if (h) { atk_cnt++; units += popcount(h) * 3; } }
+
+        U64 q = b.bitboards[off + 4];
+        while (q) { U64 h = get_queen_attacks(pop_lsb(q), occ) & kz; if (h) { atk_cnt++; units += popcount(h) * 5; } }
+
+        if (atk_cnt < 2) return 0;
+        return std::min(units * 3, 60);
+    };
+
+    int wp = side_pressure(WHITE, b_ksq);
+    int bp = side_pressure(BLACK, w_ksq);
+    int diff = (b.side == WHITE) ? (wp - bp) : (bp - wp);
+    int bonus = (diff * agg_excess) / 100;
+    return std::clamp(bonus, -55, 55);
+}
+
+int evaluate(const Board& b, const NNUE::Accumulator* acc) {
+    if (options.use_nnue && NNUE::loaded) {
+        int v = acc ? NNUE::evaluate_acc(*acc, b.side) : NNUE::evaluate(b);
+
+        // Stockfish-style material + 50-move rule scaling (src/evaluate.cpp)
+        int pawns = popcount(b.bitboards[WP] | b.bitboards[BP]);
+        int mat   = 521 * pawns + b.non_pawn_material_total();
+        v += (int)((int64_t)mat * v / 90649);
+        v -= (v * b.halfmove) / 189;
+
+        // Reaper signature dynamic aggression & king-attack brilliancy
+        if (options.aggression > 100) {
+            v += nnue_aggression_bonus(b);
+        }
+
+        return std::clamp(v, -MATE_BOUND + 500, MATE_BOUND - 500);
+    }
 
     int mg[2] = {0, 0}, eg[2] = {0, 0}, phase = 0;
     int king_sq[2] = { lsb(b.bitboards[WK]), lsb(b.bitboards[BK]) };

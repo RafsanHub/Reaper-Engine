@@ -21,7 +21,7 @@ int main(int argc, char** argv) {
 
     if (argc >= 2 && std::string(argv[1]) == "datagen") {
         int games         = (argc >= 3) ? std::atoi(argv[2]) : 80;
-        uint64_t nodes    = (argc >= 4) ? std::strtoull(argv[3], nullptr, 10) : 5000;
+        uint64_t nodes    = (argc >= 4) ? std::strtoull(argv[3], nullptr, 10) : 10000;
         int threads       = (argc >= 5) ? std::atoi(argv[4]) : 4;
         std::string outf  = (argc >= 6) ? argv[5] : "reaper_data.bin";
         std::string rnue  = (argc >= 7) ? argv[6] : "reaper.rnue";
@@ -30,8 +30,9 @@ int main(int argc, char** argv) {
         return run_datagen(games, nodes, threads, outf, rnue, seed);
     }
 
-    // Auto-load trained reaper.rnue if present next to the engine binary
-    if (NNUE::load_network(options.eval_file)) {
+    // Priority 1: Load external reaper.rnue next to binary (training / hot-swap)
+    // Priority 2: Load embedded NNUE baked inside binary/Android APK
+    if (NNUE::load_network(options.eval_file) || NNUE::load_embedded()) {
         options.use_nnue = true;
     }
 

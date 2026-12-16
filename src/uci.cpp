@@ -70,7 +70,7 @@ void uci_loop() {
         if (!(iss >> cmd)) continue;
 
         if (cmd == "uci") {
-            std::cout << "id name Reaper 1.0.0\n"
+            std::cout << "id name Reaper 1.1.0 Pro\n"
                       << "id author MD Siddique Ali\n"
                       << "option name Hash type spin default 64 min 1 max 4096\n"
                       << "option name Threads type spin default 1 min 1 max 64\n"
@@ -79,7 +79,7 @@ void uci_loop() {
                       << "option name Aggression type spin default 135 min 50 max 200\n"
                       << "option name Contempt type spin default 20 min -100 max 100\n"
                       << "option name OwnBook type check default true\n"
-                      << "option name UseNNUE type check default false\n"
+                      << "option name UseNNUE type check default true\n"
                       << "option name EvalFile type string default reaper.rnue\n"
                       << "option name Clear Hash type button\n"
                       << "uciok" << std::endl;
