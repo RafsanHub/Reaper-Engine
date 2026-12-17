@@ -1,46 +1,86 @@
 #include "tt.h"
 #include <algorithm>
+#include <cstring>
 
 TranspositionTable tt;
 
 void TranspositionTable::resize(int mb) {
     size_t bytes = (size_t)std::clamp(mb, 1, 4096) * 1024ULL * 1024ULL;
-    size_t count = bytes / sizeof(TTEntry), pow2 = 1;
+    size_t count = std::max<size_t>(1, bytes / sizeof(TTCluster));
+    size_t pow2  = 1;
     while ((pow2 << 1) <= count) pow2 <<= 1;
-    table.assign(pow2, {0, 0, 0, 0, 0});
+    clusters.assign(pow2, TTCluster{});
     mask = pow2 - 1;
     generation = 0;
 }
 
 void TranspositionTable::clear() {
-    std::fill(table.begin(), table.end(), TTEntry{0, 0, 0, 0, 0});
+    if (!clusters.empty())
+        std::memset(clusters.data(), 0, clusters.size() * sizeof(TTCluster));
     generation = 0;
 }
 
 bool TranspositionTable::probe(U64 key, TTEntry& out) const {
-    if (table.empty()) return false;
-    const TTEntry& e = table[key & mask];
-    if (e.key == key && (e.flag_age & 3) != TT_NONE) { out = e; return true; }
+    if (clusters.empty()) return false;
+    const TTCluster& cl = clusters[key & mask];
+    uint32_t k32 = (uint32_t)(key >> 32);
+    for (int i = 0; i < 4; i++) {
+        const TTEntry& e = cl.entries[i];
+        if (e.key32 == k32 && (e.meta & 3) != TT_NONE) {
+            out = e;
+            return true;
+        }
+    }
     return false;
 }
 
-void TranspositionTable::store(U64 key, Move best_move, int score, int depth, uint8_t flag, int ply) {
-    if (table.empty()) return;
-    TTEntry& e = table[key & mask];
-    uint8_t old_age = e.flag_age >> 2;
-    if (e.key != key || old_age != generation || depth >= e.depth - 2 || flag == TT_EXACT) {
-        if (best_move != 0 || e.key != key) e.best_move = best_move;
-        e.key = key;
-        e.score = (int16_t)score_to_tt(score, ply);
-        e.depth = (int8_t)depth;
-        e.flag_age = (uint8_t)((generation << 2) | (flag & 3));
+void TranspositionTable::store(U64 key, Move best_move, int score, int static_eval, int depth,
+                               uint8_t flag, bool tt_pv, int ply) {
+    if (clusters.empty()) return;
+    TTCluster& cl = clusters[key & mask];
+    uint32_t k32  = (uint32_t)(key >> 32);
+
+    int replace_idx = 0;
+    int lowest_prio = 1000000;
+
+    for (int i = 0; i < 4; i++) {
+        TTEntry& e = cl.entries[i];
+        if (e.key32 == k32 || (e.meta & 3) == TT_NONE) {
+            replace_idx = i;
+            break;
+        }
+        int age_diff = (int)((generation - entry_age(e)) & 31);
+        int prio = (int)e.depth - age_diff * 4;
+        if (prio < lowest_prio) {
+            lowest_prio = prio;
+            replace_idx = i;
+        }
+    }
+
+    TTEntry& target = cl.entries[replace_idx];
+    bool same_pos = (target.key32 == k32 && (target.meta & 3) != TT_NONE);
+    bool allow_replace = !same_pos
+                      || entry_age(target) != generation
+                      || (depth > 0 && (flag == TT_EXACT || depth + 3 >= target.depth))
+                      || (depth <= 0 && target.depth <= depth);
+    if (allow_replace) {
+        if (best_move != 0 || !same_pos) target.best_move = best_move;
+        target.key32       = k32;
+        target.score       = (int16_t)score_to_tt(score, ply);
+        target.static_eval = (int16_t)std::clamp(static_eval, -INF, INF);
+        target.depth       = (int8_t)std::clamp(depth, -1, 127);
+        target.meta        = (uint8_t)((generation << 3) | (tt_pv ? 4 : 0) | (flag & 3));
     }
 }
 
 int TranspositionTable::hashfull() const {
-    if (table.size() < 1000) return 0;
+    if (clusters.size() < 250) return 0;
     int used = 0;
-    for (int i = 0; i < 1000; i++)
-        if ((table[i].flag_age & 3) != TT_NONE && (table[i].flag_age >> 2) == generation) used++;
+    for (int i = 0; i < 250; i++) {
+        for (int j = 0; j < 4; j++) {
+            const TTEntry& e = clusters[i].entries[j];
+            if ((e.meta & 3) != TT_NONE && entry_age(e) == generation) used++;
+        }
+    }
     return used;
 }

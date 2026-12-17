@@ -2,6 +2,7 @@
 #include "types.h"
 #include "board.h"
 #include "movegen.h"
+#include "book.h"
 #include "tt.h"
 #include "search.h"
 #include "nnue.h"
@@ -40,12 +41,23 @@ static void handle_setoption(std::istringstream& iss) {
         options.contempt = std::clamp(std::stoi(val), -100, 100);
     } else if (name == "OwnBook" && !val.empty()) {
         options.own_book = (val == "true");
+    } else if (name == "BookVariety" && !val.empty()) {
+        options.book_variety = std::clamp(std::stoi(val), 0, 100);
+    } else if (name == "BookFile" && !val.empty()) {
+        options.book_file = val;
+        load_external_book(options.book_file);
     } else if (name == "UseNNUE" && !val.empty()) {
-        options.use_nnue = (val == "true");
-        if (options.use_nnue && !NNUE::loaded) NNUE::load_network(options.eval_file);
+        options.use_nnue = (val == "true" || val == "True" || val == "1");
+        if (options.use_nnue && !NNUE::loaded) {
+            if (!NNUE::load_network(options.eval_file)) NNUE::load_embedded();
+        }
     } else if (name == "EvalFile" && !val.empty()) {
         options.eval_file = val;
-        NNUE::load_network(options.eval_file);
+        if (NNUE::load_network(options.eval_file)) {
+            options.use_nnue = true;
+        } else if (!NNUE::loaded && NNUE::load_embedded()) {
+            options.use_nnue = true;
+        }
     } else if (name == "Clear Hash") {
         tt.clear();
     }
@@ -70,15 +82,17 @@ void uci_loop() {
         if (!(iss >> cmd)) continue;
 
         if (cmd == "uci") {
-            std::cout << "id name Reaper 1.1.0 Pro\n"
+            std::cout << "id name Reaper 2.0 GM-Killer\n"
                       << "id author MD Siddique Ali\n"
                       << "option name Hash type spin default 64 min 1 max 4096\n"
                       << "option name Threads type spin default 1 min 1 max 64\n"
                       << "option name MultiPV type spin default 1 min 1 max 10\n"
                       << "option name Move Overhead type spin default 20 min 0 max 5000\n"
-                      << "option name Aggression type spin default 135 min 50 max 200\n"
+                      << "option name Aggression type spin default 130 min 50 max 200\n"
                       << "option name Contempt type spin default 20 min -100 max 100\n"
                       << "option name OwnBook type check default true\n"
+                      << "option name BookVariety type spin default 80 min 0 max 100\n"
+                      << "option name BookFile type string default reaper_book.txt\n"
                       << "option name UseNNUE type check default true\n"
                       << "option name EvalFile type string default reaper.rnue\n"
                       << "option name Clear Hash type button\n"
@@ -115,6 +129,7 @@ void uci_loop() {
         } else if (cmd == "go") {
             join_search();
             int wtime = -1, btime = -1, winc = 0, binc = 0, mtg = 28, movetime = -1, depth = 64;
+            U64 node_limit = 0;
             bool infinite = false;
             std::string token;
             while (iss >> token) {
@@ -125,6 +140,7 @@ void uci_loop() {
                 else if (token == "movestogo") iss >> mtg;
                 else if (token == "movetime")  iss >> movetime;
                 else if (token == "depth")     iss >> depth;
+                else if (token == "nodes")     iss >> node_limit;
                 else if (token == "infinite")  infinite = true;
             }
 
@@ -146,13 +162,21 @@ void uci_loop() {
                 }
             }
             Board search_board = board;
-            search_thread = std::thread(start_search, search_board, depth, soft_ms, hard_ms, use_time);
+            search_thread = std::thread(start_search, search_board, depth, soft_ms, hard_ms, use_time, node_limit);
         } else if (cmd == "stop") {
             join_search();
         } else if (cmd == "d") {
             board.print_board();
+            std::cout << "FEN: " << board.to_fen() << std::endl;
         } else if (cmd == "eval") {
-            std::cout << "eval = " << evaluate(board) << " cp (" << ((options.use_nnue && NNUE::loaded) ? "NNUE" : "HCE") << ")" << std::endl;
+            const char* mode = (options.use_nnue && NNUE::loaded)
+                             ? (NNUE::net_version == 2 ? "NNUE-V2" : "NNUE-V1")
+                             : "HCE";
+            std::cout << "eval = " << evaluate(board) << " cp (" << mode << ")" << std::endl;
+        } else if (cmd == "booktest") {
+            int bad = verify_book_lines();
+            std::cout << "Book lines: " << get_opening_lines().size()
+                      << " | Invalid: " << bad << std::endl;
         } else if (cmd == "perft") {
             join_search();
             int d = 5; iss >> d;
@@ -170,7 +194,7 @@ void uci_loop() {
             b.parse_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
             U64 h = b.hash_key;
             set_game_history(&h, 1);
-            start_search(b, 9, -1, -1, false);
+            start_search(b, 9, -1, -1, false, 0);
             options.own_book = prev_book;
         } else if (cmd == "quit") {
             join_search();

@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <queries>
+        <package android:name="org.petero.droidfish" />
+        <package android:name="com.google.android.chess" />
+        <package android:name="com.aartbik.android.chess" />
+        <package android:name="com.acidapechess.acidapechess" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:extractNativeLibs="true"
-        android:label="@string/app_name">
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:theme="@style/ReaperTheme">
 
         <activity
             android:name=".MainActivity"

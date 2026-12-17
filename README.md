@@ -1,38 +1,16 @@
-# Reaper 1.0.0 — UCI Chess Engine & Android OEX Pack
+# Reaper 2.0 GM-Killer Chess Engine
 
-Author: **MD Siddique Ali**
+An original, high-speed C++17 UCI chess engine by **MD Siddique Ali**, built for Windows (AVX2), Linux, and Android (ARM64 NEON OEX APK).
 
-## 3-Phase Playing Style
-1. **Opening (Solid Defense):** Built-in solid defensive opening book (`OwnBook`) + castled king pawn shield.
-2. **Midgame (Escalating Aggression):** Smooth aggression ramp (`Aggression`, default `135`) targeting the opponent's king zone, open files, outposts, and mobility.
-3. **Endgame (Killer Brilliancy):** Non-linear king attack danger scoring + LMR king-zone sacrifice protection + endgame mop-up mate drive.
+## Key Architecture (v2.0 Complete)
+- **V2 NNUE (`RNU2`, 3.21 MB, Included & Auto-Embedded):** `(4 King Buckets x 768 -> 512)x2` SCReLU with horizontal mirroring, **8 Output Buckets**, **Incremental PSQT**, and per-thread **Finny Table Cache** (AVX2 & ARM64 NEON SIMD), trained on **15M+ Depth-22+ Lichess positions + Reaper Attack Polish**.
+- **Search 2.0:** 4-slot cache-line Transposition Table with **QSearch TT**, fixed exact **Repetition Draw Detection**, Insufficient Material detection, **Dynamic Contempt**, **Score-Swing Time Management** (extra depth on tactical swings & brilliancies), Threat-Aware Quiet/Capture History, King-Zone Attack Ordering, ProbCut, Double Singular Extensions + Multi-Cut, and Blunder-Safe Pruning.
+- **Super-Opening Book:** **90 verified** sound GM & lethal attacking/gambit opening lines (`Invalid: 0`) with `BookVariety` control and external `BookFile` support.
+- **Android OEX 2.0 App:** Dark Crimson-Gold UI with live native binary verification, quick-launch GUI button, and protected embedded NNUE loading.
 
-## Supported UCI Options (OEX GUIs & Custom Apps)
-- `Hash` (1 – 4096 MB)
-- `Threads` (1 – 64 Lazy SMP cores)
-- `MultiPV` (1 – 10 best lines)
-- `Move Overhead` (0 – 5000 ms)
-- `Aggression` (50 – 200, default 135)
-- `Contempt` (-100 – 100, default 20)
-- `OwnBook` (true / false)
-- `UseNNUE` (true / false — Phase 2 3000+ Elo NNUE switch)
-- `EvalFile` (path to trained `reaper.rnue` network)
-- `Clear Hash` (button)
-
-## Connecting Reaper to Your Own Custom Android App
-Place `libreaper.so` inside your custom app's `app/src/main/jniLibs/arm64-v8a/` (with `extractNativeLibs="true"` and `useLegacyPackaging = true`), then launch it via `ProcessBuilder`:
-```java
-File bin = new File(context.getApplicationInfo().nativeLibraryDir, "libreaper.so");
-Process proc = new ProcessBuilder(bin.getAbsolutePath()).start();
-// Send standard UCI commands to proc.getOutputStream():
-// uci
-// setoption name Hash value 128
-// setoption name Threads value 4
-// setoption name Aggression value 150
-// isready
-// position startpos moves e2e4 e7e5
-// go movetime 2000
+## Build
+```bash
+python3 training/embed_net.py   # Auto-embeds reaper.rnue into src/embedded_net.h
+make avx2                       # x86_64 AVX2
+make native                     # Best optimization for local CPU
 ```
-
-## Phase 2: Upgrading Reaper to 3000+ Elo (Bullet NNUE)
-`src/nnue.cpp` is pre-configured for the `(768 -> 512)x2 -> 1` SCReLU architecture (`QA=255`, `QB=64`, `SCALE=400`), directly compatible with the **Bullet** Rust GPU trainer.

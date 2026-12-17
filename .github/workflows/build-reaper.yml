@@ -1,4 +1,4 @@
-name: Build Reaper 1.1.0 Pro (Windows EXE + Linux + Android OEX APK)
+name: Build Reaper 2.0 GM-Killer (Windows EXE + Linux + Android OEX APK)
 
 on:
   push:
@@ -13,14 +13,19 @@ jobs:
       - name: Checkout Reaper-Engine
         uses: actions/checkout@v4
 
-      - name: Auto-Embed Trained reaper.rnue (if present in repo root)
+      - name: Auto-Embed Trained reaper.rnue (V2 RNU2 or V1 if present)
         run: python3 training/embed_net.py
 
-      - name: Build & Verify Linux Engine (Perft 5 + Bench)
+      - name: Build & Verify Linux AVX2 Engine (Perft 5 + BookTest + OEX NNUE-V2 Survival + Bench)
         run: |
-          make
-          printf "perft 5\nbench\nquit\n" | ./reaper | tee verify.log
+          make avx2
+          printf "booktest\nperft 5\nbench\nquit\n" | ./reaper | tee verify.log
           grep -q "4865609" verify.log
+          grep -q "Invalid: 0" verify.log
+          if [ -f src/embedded_net.h ]; then
+            (cd /tmp && printf "setoption name EvalFile value reaper.rnue\neval\nquit\n" | "${GITHUB_WORKSPACE}/reaper") | tee oex_eval.log
+            grep -q "NNUE-V2" oex_eval.log
+          fi
 
       - name: Compile Android Native Binaries (arm64-v8a NEON & armeabi-v7a)
         run: |
@@ -30,10 +35,10 @@ jobs:
           EMBED_FLAG=""
           if [ -f src/embedded_net.h ]; then EMBED_FLAG="-DREAPER_EMBEDDED_NET"; fi
 
-          "$NDK_BIN/aarch64-linux-android24-clang++" -O3 -std=c++17 -static-libstdc++ -pthread $EMBED_FLAG \
+          "$NDK_BIN/aarch64-linux-android24-clang++" -O3 -std=c++17 -fno-exceptions -static-libstdc++ -pthread $EMBED_FLAG \
             src/*.cpp -o android-oex/app/src/main/jniLibs/arm64-v8a/libreaper.so
 
-          "$NDK_BIN/armv7a-linux-androideabi24-clang++" -O3 -std=c++17 -static-libstdc++ -pthread $EMBED_FLAG \
+          "$NDK_BIN/armv7a-linux-androideabi24-clang++" -O3 -std=c++17 -fno-exceptions -static-libstdc++ -pthread $EMBED_FLAG \
             src/*.cpp -o android-oex/app/src/main/jniLibs/armeabi-v7a/libreaper.so
 
       - name: Setup JDK 17
@@ -47,20 +52,20 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Reaper OEX APK
+      - name: Build Reaper 2.0 OEX APK
         working-directory: android-oex
         run: gradle assembleDebug
 
-      - name: Upload Reaper-1.1.0-Pro OEX APK
+      - name: Upload Reaper-2.0-GM-Killer OEX APK
         uses: actions/upload-artifact@v4
         with:
-          name: Reaper-1.1.0-Pro-OEX-APK
+          name: Reaper-2.0-GM-Killer-OEX-APK
           path: android-oex/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload Reaper-1.1.0-Pro Linux Binary
+      - name: Upload Reaper-2.0-GM-Killer Linux Binary
         uses: actions/upload-artifact@v4
         with:
-          name: Reaper-1.1.0-Pro-Linux
+          name: Reaper-2.0-GM-Killer-Linux
           path: reaper
 
   build-windows:
@@ -70,7 +75,7 @@ jobs:
       - name: Checkout Reaper-Engine
         uses: actions/checkout@v4
 
-      - name: Auto-Embed Trained reaper.rnue (if present in repo root)
+      - name: Auto-Embed Trained reaper.rnue (V2 RNU2 or V1 if present)
         run: python training/embed_net.py
 
       - name: Setup MSVC Compiler
@@ -84,15 +89,17 @@ jobs:
           & cl /O2 /arch:AVX2 /std:c++17 /EHsc /MT @extra src\*.cpp /Fe:reaper.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify Windows Engine (Perft 5)
+      - name: Verify Windows Engine (Perft 5 + BookTest + NNUE-V2)
         shell: pwsh
         run: |
-          $out = "perft 5`nquit`n" | .\reaper.exe
+          $out = "booktest`nperft 5`neval`nquit`n" | .\reaper.exe
           $out
           if (-not ($out -match "4865609")) { exit 1 }
+          if (-not ($out -match "Invalid: 0")) { exit 1 }
+          if ((Test-Path "src\embedded_net.h") -and -not ($out -match "NNUE-V2")) { exit 1 }
 
-      - name: Upload Reaper-1.1.0-Pro Windows EXE
+      - name: Upload Reaper-2.0-GM-Killer Windows EXE
         uses: actions/upload-artifact@v4
         with:
-          name: Reaper-1.1.0-Pro-Windows-EXE
+          name: Reaper-2.0-GM-Killer-Windows-EXE
           path: reaper.exe

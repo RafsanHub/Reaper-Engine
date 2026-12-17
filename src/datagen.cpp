@@ -3,6 +3,7 @@
 #include "movegen.h"
 #include "eval.h"
 #include "nnue.h"
+#include "book.h"
 
 #include <algorithm>
 #include <atomic>
@@ -15,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <random>
+#include <sstream>
 #include <thread>
 #include <vector>
 
@@ -83,6 +85,7 @@ struct LocalSearcher {
     int  history[12][64]{};
     int16_t pawn_corr[2][DG_CORR_SIZE]{};
     NNUE::Accumulator acc_stack[MAX_PLY + 6];
+    NNUE::FinnyCache finny_cache;
     U64  rep_keys[512]{};
     int  rep_len = 0;
     U64  nodes = 0;
@@ -99,12 +102,13 @@ struct LocalSearcher {
         std::fill(tt.begin(), tt.end(), DgTTEntry{});
         std::memset(killers, 0, sizeof(killers));
         std::memset(history, 0, sizeof(history));
+        if (NNUE::loaded) finny_cache.reset();
         std::memset(pawn_corr, 0, sizeof(pawn_corr));
     }
 
     inline bool is_rep(U64 key, int halfmove) const {
-        int limit = std::max(0, rep_len - halfmove);
-        for (int i = rep_len - 2; i >= limit; i -= 2)
+        int limit = std::max(0, rep_len - 1 - halfmove);
+        for (int i = rep_len - 3; i >= limit; i -= 2)
             if (rep_keys[i] == key) return true;
         return false;
     }
@@ -185,7 +189,7 @@ struct LocalSearcher {
             if (move_is_cap(m) && move_promo(m) == NO_PIECE && !b.see_ge(m, 0)) continue;
             Board next = b;
             if (!next.make_move(m)) continue;
-            if (use_nn) NNUE::apply_move(acc_stack[ply], acc_stack[ply + 1], b, m);
+            if (use_nn) NNUE::apply_move(acc_stack[ply], acc_stack[ply + 1], b, next, m, &finny_cache);
             int sc = -qsearch(next, -beta, -alpha, ply + 1);
             if (stopped) return 0;
             if (sc >= beta) return beta;
@@ -267,7 +271,7 @@ struct LocalSearcher {
             if (!next.make_move(m)) continue;
             legal++;
 
-            if (use_nn) NNUE::apply_move(acc_stack[ply], acc_stack[ply + 1], b, m);
+            if (use_nn) NNUE::apply_move(acc_stack[ply], acc_stack[ply + 1], b, next, m, &finny_cache);
             if (rep_len < 510) rep_keys[rep_len++] = next.hash_key;
 
             int sc;
@@ -341,7 +345,7 @@ struct LocalSearcher {
         root_best = 0;
 
         if (options.use_nnue && NNUE::loaded) {
-            NNUE::refresh(acc_stack[0], b);
+            NNUE::refresh(acc_stack[0], b, &finny_cache);
         }
 
         MoveList list;
@@ -373,14 +377,14 @@ int run_datagen(int num_games, uint64_t nodes_per_move, int num_threads,
     if (nnue_file != "none" && !nnue_file.empty()) {
         if (NNUE::load_network(nnue_file)) {
             options.use_nnue = true;
-            std::cout << "[Reaper 1.1.0 Pro Datagen] Loaded Incremental SIMD NNUE: " << nnue_file << "\n" << std::flush;
+            std::cout << "[Reaper 2.0 GM-Killer Datagen] Loaded Incremental SIMD NNUE: " << nnue_file << "\n" << std::flush;
         } else {
             options.use_nnue = false;
-            std::cout << "[Reaper 1.1.0 Pro Datagen] NNUE not found, using Phase-1 HCE.\n" << std::flush;
+            std::cout << "[Reaper 2.0 GM-Killer Datagen] NNUE not found, using Phase-1 HCE.\n" << std::flush;
         }
     } else {
         options.use_nnue = false;
-        std::cout << "[Reaper 1.1.0 Pro Datagen] Using Reaper Phase-1 HCE bootstrap.\n" << std::flush;
+        std::cout << "[Reaper 2.0 GM-Killer Datagen] Using Reaper Phase-1 HCE bootstrap.\n" << std::flush;
     }
 
     num_threads = std::max(1, num_threads);
@@ -414,8 +418,24 @@ int run_datagen(int num_games, uint64_t nodes_per_move, int num_threads,
             searcher->rep_keys[searcher->rep_len++] = pos.hash_key;
             buf.clear();
 
-            // 8..10 random legal opening plies for huge position diversity
-            int rand_plies = 8 + (int)(rng() % 3);
+            // 75% start from built-in GM & Sound-Gambit opening lines (+2..3 random plies),
+            // 25% start from 8..9 random plies for wide tactical coverage
+            const auto& gm_lines = get_opening_lines();
+            int rand_plies = 8 + (int)(rng() % 2);
+            if (!gm_lines.empty() && (rng() % 4) != 0) {
+                const std::string& line = gm_lines[rng() % gm_lines.size()];
+                std::istringstream lss(line);
+                std::string mstr;
+                int max_book_plies = 6 + (int)(rng() % 7);
+                int played = 0;
+                while (played < max_book_plies && (lss >> mstr)) {
+                    Move m = parse_uci_move(pos, mstr);
+                    if (!m || !pos.make_move(m)) break;
+                    if (searcher->rep_len < 510) searcher->rep_keys[searcher->rep_len++] = pos.hash_key;
+                    played++;
+                }
+                rand_plies = 2 + (int)(rng() % 2);
+            }
             bool aborted = false;
             for (int p = 0; p < rand_plies; p++) {
                 MoveList ml;
@@ -458,7 +478,7 @@ int run_datagen(int num_games, uint64_t nodes_per_move, int num_threads,
                 int white_sc = (pos.side == WHITE) ? sc : -sc;
                 bool quiet = !move_is_cap(bm) && (move_promo(bm) == NO_PIECE);
 
-                // Stockfish nnue-pytorch smart filtering:
+                // Reaper nnue-pytorch smart filtering:
                 // - Skip checks, captures, promotions, mate scores
                 // - Downsample heavily decided positions (|score| >= 1000 kept 30% of the time)
                 if (ply >= rand_plies + 2 && quiet && !pos.in_check() && std::abs(sc) < 8000) {

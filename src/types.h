@@ -1,5 +1,5 @@
 #pragma once
-// Reaper 1.1.0 Pro — Core types, move encoding, bitboard helpers, and UCI engine options.
+// Reaper 2.0 GM-Killer — Core types, move encoding, bitboard helpers, and UCI options.
 
 #include <cstdint>
 #include <string>
@@ -82,17 +82,18 @@ inline std::string move_to_uci(Move m) {
     return s;
 }
 
-// Runtime UCI options controllable from OEX GUIs or custom apps
 struct EngineOptions {
     int hash_mb       = 64;     // Transposition table size in MB
     int threads       = 1;      // Lazy SMP search threads
-    int multi_pv      = 1;      // Number of best lines to analyze
-    int move_overhead = 20;     // Safety time buffer in ms for Android/GUI lag
-    int aggression    = 135;    // 100=pure objective, 135=Reaper sharp attack, 200=max sacrifice
+    int multi_pv      = 1;      // Number of lines to analyze
+    int move_overhead = 20;     // Safety time buffer in ms
+    int aggression    = 130;    // 100=objective, 130=Reaper sharp attack, 200=all-out storm
     int contempt      = 20;     // Draw avoidance factor (centipawns)
-    bool own_book     = true;   // Phase 1 built-in solid defense opening book
-    bool use_nnue     = false;  // Auto-enabled when reaper.rnue (or embedded net) is loaded
+    int book_variety  = 80;     // 0=most popular line, 100=max opening diversity
+    bool own_book     = true;   // Built-in GM & Sound-Gambit Opening Book
+    bool use_nnue     = false;  // Auto-enabled when reaper.rnue or embedded net loads
     std::string eval_file = "reaper.rnue";
+    std::string book_file = "reaper_book.txt";
 };
 
 extern EngineOptions options;

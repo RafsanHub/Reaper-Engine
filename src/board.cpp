@@ -261,3 +261,68 @@ void Board::print_board() const {
     std::cout << "   a b c d e f g h\nSide: " << (side == WHITE ? "White" : "Black")
               << " | Fullmove: " << fullmove << " | Hash: 0x" << std::hex << hash_key << std::dec << std::endl;
 }
+
+
+int Board::total_material() const {
+    return popcount(bitboards[WP] | bitboards[BP]) * 100
+         + popcount(bitboards[WN] | bitboards[BN]) * 315
+         + popcount(bitboards[WB] | bitboards[BB]) * 335
+         + popcount(bitboards[WR] | bitboards[BR]) * 510
+         + popcount(bitboards[WQ] | bitboards[BQ]) * 960;
+}
+
+U64 Board::compute_threats(int by_side) const {
+    U64 occ = occupancies[BOTH];
+    U64 threats = 0ULL;
+
+    if (by_side == WHITE) {
+        U64 wp = bitboards[WP];
+        threats |= ((wp & NOT_A_FILE) << 7) | ((wp & NOT_H_FILE) << 9);
+    } else {
+        U64 bp = bitboards[BP];
+        threats |= ((bp & NOT_H_FILE) >> 7) | ((bp & NOT_A_FILE) >> 9);
+    }
+
+    int off = (by_side == WHITE) ? 0 : 6;
+    U64 bb = bitboards[WN + off];
+    while (bb) threats |= knight_attacks[pop_lsb(bb)];
+
+    U64 bq = bitboards[WB + off] | bitboards[WQ + off];
+    while (bq) threats |= get_bishop_attacks(pop_lsb(bq), occ);
+
+    U64 rq = bitboards[WR + off] | bitboards[WQ + off];
+    while (rq) threats |= get_rook_attacks(pop_lsb(rq), occ);
+
+    if (bitboards[WK + off]) threats |= king_attacks[lsb(bitboards[WK + off])];
+    return threats;
+}
+
+std::string Board::to_fen() const {
+    static constexpr char pchars[12] = {'P','N','B','R','Q','K','p','n','b','r','q','k'};
+    std::string fen;
+    for (int r = 7; r >= 0; r--) {
+        int empty = 0;
+        for (int f = 0; f < 8; f++) {
+            int p = piece_on(r * 8 + f);
+            if (p == NO_PIECE) { empty++; }
+            else {
+                if (empty) { fen += char('0' + empty); empty = 0; }
+                fen += pchars[p];
+            }
+        }
+        if (empty) fen += char('0' + empty);
+        if (r > 0) fen += '/';
+    }
+    fen += (side == WHITE) ? " w " : " b ";
+    if (!castle) fen += '-';
+    else {
+        if (castle & WK_CASTLE) fen += 'K';
+        if (castle & WQ_CASTLE) fen += 'Q';
+        if (castle & BK_CASTLE) fen += 'k';
+        if (castle & BQ_CASTLE) fen += 'q';
+    }
+    fen += ' ';
+    fen += (enpassant == NO_SQ) ? "-" : sq_to_str(enpassant);
+    fen += ' ' + std::to_string(halfmove) + ' ' + std::to_string(fullmove);
+    return fen;
+}

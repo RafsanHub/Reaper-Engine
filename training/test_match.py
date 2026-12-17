@@ -1,82 +1,102 @@
 #!/usr/bin/env python3
-"""1-Click Arena: Tests Trained reaper.rnue (NNUE) vs Phase-1 HCE (Old Reaper) right on your PC!"""
-import math
-import platform
-import random
-import sys
-from pathlib import Path
+"""Quick Head-to-Head Verification Match (Reaper 2.0 V2 NNUE vs HCE fallback)."""
+import argparse
+import subprocess
 
-import chess
-import chess.engine
+OPENINGS = [
+    ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"],
+    ["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "a7a6"],
+    ["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6"],
+    ["d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "d7d6"],
+    ["e2e4", "e7e6", "d2d4", "d7d5", "b1c3", "f8b4"],
+    ["c2c4", "e7e5", "b1c3", "g8f6", "g1f3", "b8c6"],
+]
 
-def play_match(work_dir: Path, games: int = 16, movetime: float = 0.08):
-    exe = work_dir / ("reaper.exe" if platform.system() == "Windows" else "reaper")
-    rnue = work_dir / "reaper.rnue"
-    if not exe.exists():
-        print(f"[ERROR] Engine not found: {exe}")
-        return
-    if not rnue.exists():
-        print(f"[ERROR] Trained brain not found: {rnue}")
-        return
+def start_eng(path, use_nnue, eval_file):
+    p = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+    p.stdin.write("uci\n")
+    p.stdin.write("setoption name OwnBook value false\n")
+    p.stdin.write(f"setoption name UseNNUE value {'true' if use_nnue else 'false'}\n")
+    if use_nnue and eval_file:
+        p.stdin.write(f"setoption name EvalFile value {eval_file}\n")
+    p.stdin.write("isready\n")
+    p.stdin.flush()
+    while True:
+        line = p.stdout.readline()
+        if not line or "readyok" in line:
+            break
+    return p
 
-    print("=" * 64)
-    print("   REAPER 1.1.0 PRO ARENA: NEW NNUE vs OLD PHASE-1 HCE")
-    print("=" * 64)
-    print(f"  Games: {games} | Time/move: {int(movetime*1000)} ms | Brain: {rnue.name}\n")
+def get_move(p, moves, movetime_ms):
+    pos = "position startpos" + ((" moves " + " ".join(moves)) if moves else "")
+    p.stdin.write(pos + "\n")
+    p.stdin.write(f"go movetime {movetime_ms}\n")
+    p.stdin.flush()
+    last_cp = 0
+    while True:
+        line = p.stdout.readline()
+        if not line:
+            return "0000", 0
+        if " score cp " in line:
+            pts = line.split()
+            last_cp = int(pts[pts.index("cp") + 1])
+        elif " score mate " in line:
+            pts = line.split()
+            m = int(pts[pts.index("mate") + 1])
+            last_cp = 20000 if m > 0 else -20000
+        elif line.startswith("bestmove "):
+            return line.split()[1], last_cp
 
-    eng_nnue = chess.engine.SimpleEngine.popen_uci(str(exe))
-    eng_hce  = chess.engine.SimpleEngine.popen_uci(str(exe))
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--engine", default="./reaper")
+    ap.add_argument("--eval-file", default="reaper.rnue")
+    ap.add_argument("--games", type=int, default=12)
+    ap.add_argument("--movetime", type=int, default=80)
+    args = ap.parse_args()
 
-    eng_nnue.configure({"OwnBook": False, "UseNNUE": True,  "EvalFile": str(rnue), "Aggression": 135})
-    eng_hce.configure( {"OwnBook": False, "UseNNUE": False, "Aggression": 135})
+    eng_nn = start_eng(args.engine, True, args.eval_file)
+    eng_hc = start_eng(args.engine, False, "")
 
-    wins = draws = losses = 0
-    rng = random.Random(2026)
+    w_nn, d_cnt, l_nn = 0, 0, 0
+    for g in range(args.games):
+        nn_is_white = (g % 2 == 0)
+        moves = list(OPENINGS[(g // 2) % len(OPENINGS)])
+        for e in (eng_nn, eng_hc):
+            e.stdin.write("ucinewgame\nisready\n")
+            e.stdin.flush()
+            while "readyok" not in e.stdout.readline():
+                pass
 
-    try:
-        for g in range(games):
-            board = chess.Board()
-            # 6 random opening plies for varied games
-            for _ in range(6):
-                legal = list(board.legal_moves)
-                if not legal:
+        res = 0.5
+        win_streak = 0
+        for ply in range(180):
+            white_turn = (len(moves) % 2 == 0)
+            mover_is_nn = (white_turn == nn_is_white)
+            bm, sc = get_move(eng_nn if mover_is_nn else eng_hc, moves, args.movetime)
+            if bm == "0000":
+                res = 0.0 if mover_is_nn else 1.0
+                break
+            moves.append(bm)
+            nn_sc = sc if mover_is_nn else -sc
+            if abs(nn_sc) >= 900:
+                win_streak += 1
+                if win_streak >= 4:
+                    res = 1.0 if nn_sc > 0 else 0.0
                     break
-                board.push(rng.choice(legal))
-
-            nnue_is_white = (g % 2 == 0)
-            while not board.is_game_over(claim_draw=True) and board.fullmove_number <= 150:
-                eng = eng_nnue if (board.turn == chess.WHITE) == nnue_is_white else eng_hce
-                res = eng.play(board, chess.engine.Limit(time=movetime))
-                if res.move is None:
-                    break
-                board.push(res.move)
-
-            outcome = board.outcome(claim_draw=True)
-            if outcome is None or outcome.winner is None:
-                draws += 1
-                tag = "DRAW"
-            elif (outcome.winner == chess.WHITE) == nnue_is_white:
-                wins += 1
-                tag = "NNUE WIN!"
             else:
-                losses += 1
-                tag = "HCE Win"
+                win_streak = 0
+        if res == 1.0: w_nn += 1
+        elif res == 0.0: l_nn += 1
+        else: d_cnt += 1
+        print(f"Game {g+1:2d}/{args.games} | NNUE={'W' if nn_is_white else 'B'} | Score: +{w_nn} ={d_cnt} -{l_nn}", flush=True)
 
-            print(f"  Game {g+1:2d}/{games} ({'NNUE=White' if nnue_is_white else 'NNUE=Black'}) -> {tag:10s} | Score: +{wins} ={draws} -{losses}", flush=True)
-    finally:
-        eng_nnue.quit()
-        eng_hce.quit()
-
-    score_pct = (wins + 0.5 * draws) / max(1, games)
-    if 0.01 < score_pct < 0.99:
-        elo = -400.0 * math.log10(1.0 / score_pct - 1.0)
-        elo_str = f"{elo:+.0f} Elo"
-    else:
-        elo_str = "+400+ Elo" if score_pct >= 0.99 else "-400- Elo"
-
-    print("\n" + "=" * 64)
-    print(f"  FINAL RESULT: NNUE +{wins} ={draws} -{losses} ({score_pct*100:.1f}%) | Est: {elo_str}")
-    print("=" * 64)
+    for e in (eng_nn, eng_hc):
+        e.stdin.write("quit\n")
+        e.stdin.flush()
+        e.wait(timeout=3)
+    pct = 100.0 * (w_nn + 0.5 * d_cnt) / max(1, args.games)
+    print(f"\nFINAL MATCH: Reaper 2.0 V2 NNUE vs HCE => +{w_nn} ={d_cnt} -{l_nn} ({pct:.1f}%)")
 
 if __name__ == "__main__":
-    play_match(Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(".").resolve())
+    main()

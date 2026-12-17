@@ -1,5 +1,5 @@
 #pragma once
-// Reaper 1.1.0 Pro — High-Depth Incremental-NNUE Self-Play Data Generator
+// Reaper 2.0 GM-Killer — High-Depth Incremental-NNUE Self-Play Data Generator
 
 #include <cstdint>
 #include <string>
