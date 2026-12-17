@@ -1,20 +1,20 @@
-Reaper 2.0 GM-Killer NNUE Binary Specification ("RNU2")
-======================================================
-Total File Size: 3,212,324 bytes (~3.06 MB), Little-Endian
+Reaper 3.0 Apex V3 NNUE Binary Specification ("RNU3") — 100% Original
+=====================================================================
+Total File Size: 15,869,988 bytes (~15.13 MB), Little-Endian
 
 Header (20 bytes):
-  [0..3]   Magic: "RNU2" (4 bytes)
-  [4..7]   uint32 version      = 2
-  [8..11]  uint32 king_buckets = 4
-  [12..15] uint32 hidden_size  = 512
+  [0..3]   Magic: "RNU3" (4 bytes)
+  [4..7]   uint32 version      = 3
+  [8..11]  uint32 king_buckets = 10
+  [12..15] uint32 hidden_size  = 1024  (Pairwise CReLU -> 512 pairs/perspective)
   [16..19] uint32 out_buckets  = 8
 
 Quantized int16 Weights (QA=255, QB=64, SCALE=400):
-  1. ft_weights   : int16[3072 * 512]   (3,145,728 bytes)
-  2. ft_bias      : int16[512]          (    1,024 bytes)
-  3. psqt_weights : int16[3072 * 8]     (   49,152 bytes)
-  4. out_weights  : int16[8 * 1024]     (   16,384 bytes)
-  5. out_bias     : int16[8]            (       16 bytes)
+  1. ft_weights   : int16[7680 * 1024]  (15,728,640 bytes)
+  2. ft_bias      : int16[1024]         (     2,048 bytes)
+  3. psqt_weights : int16[7680 * 8]     (   122,880 bytes)
+  4. out_weights  : int16[8 * 1024]     (    16,384 bytes)  [512 STM + 512 OPP pairwise]
+  5. out_bias     : int16[8]            (        16 bytes)
 
-Note: Reaper 2.0 also maintains 100% backward compatibility with legacy V1
-      reaper.rnue files (789,506 bytes).
+Backward Compatibility:
+  Reaper 3.0 also loads V2 ("RNU2", 3,212,324 bytes) and V1 (789,506 bytes) seamlessly.

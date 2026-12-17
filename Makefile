@@ -1,7 +1,7 @@
-# Reaper 2.0 GM-Killer Build Makefile (Linux / macOS / Termux / Kaggle)
+# Reaper 3.0 Apex V3 Build Makefile (Linux / macOS / Termux / Colab)
 CXX      ?= g++
-EMBED    := $(if $(wildcard src/embedded_net.h),-DREAPER_EMBEDDED_NET,)
-BASEFLAG := -O3 -std=c++17 -pthread -Wall -Wextra -fno-exceptions $(EMBED)
+EMBED    := $(if $(wildcard reaper.rnue),-DREAPER_EMBEDDED_INCBIN -DREAPER_NET_PATH=reaper.rnue,)
+BASEFLAG := -O3 -std=c++17 -pthread -Wall -Wextra -fno-exceptions -fno-rtti $(EMBED)
 SRCS     := $(wildcard src/*.cpp)
 TARGET   := reaper
 

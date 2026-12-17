@@ -16,7 +16,7 @@ def start_eng(path, use_nnue, eval_file):
     p = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
     p.stdin.write("uci\n")
     p.stdin.write("setoption name OwnBook value false\n")
-    p.stdin.write(f"setoption name UseNNUE value {'true' if use_nnue else 'false'}\n")
+    p.stdin.write(f"setoption name Use NNUE value {'true' if use_nnue else 'false'}\n")
     if use_nnue and eval_file:
         p.stdin.write(f"setoption name EvalFile value {eval_file}\n")
     p.stdin.write("isready\n")

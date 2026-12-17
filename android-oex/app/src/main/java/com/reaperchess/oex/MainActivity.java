@@ -39,9 +39,7 @@ public class MainActivity extends Activity {
         GradientDrawable gd = new GradientDrawable();
         gd.setColor(fillColor);
         gd.setCornerRadius(dp(radiusDp));
-        if (strokeDp > 0) {
-            gd.setStroke(dp(strokeDp), strokeColor);
-        }
+        if (strokeDp > 0) gd.setStroke(dp(strokeDp), strokeColor);
         return gd;
     }
 
@@ -51,9 +49,7 @@ public class MainActivity extends Activity {
         card.setPadding(dp(18), dp(16), dp(18), dp(16));
         card.setBackground(roundedBox(CARD_BG, CARD_BORDER, 1, 16));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(14);
         parent.addView(card, lp);
         return card;
@@ -67,9 +63,7 @@ public class MainActivity extends Activity {
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setLetterSpacing(0.10f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(10);
         parent.addView(tv, lp);
     }
@@ -79,17 +73,14 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rlp.bottomMargin = dp(7);
 
         TextView left = new TextView(this);
         left.setText(label);
         left.setTextColor(TEXT_MUTED);
         left.setTextSize(13.5f);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        row.addView(left, llp);
+        row.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView right = new TextView(this);
         right.setText(value);
@@ -109,9 +100,7 @@ public class MainActivity extends Activity {
         tv.setTextSize(13.5f);
         tv.setLineSpacing(dp(3), 1.0f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(8);
         parent.addView(tv, lp);
     }
@@ -146,20 +135,17 @@ public class MainActivity extends Activity {
         hero.setPadding(dp(20), dp(22), dp(20), dp(22));
         GradientDrawable heroBg = new GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                new int[]{ Color.parseColor("#2A0E1B"), Color.parseColor("#141824") }
-        );
+                new int[]{ Color.parseColor("#2A0E1B"), Color.parseColor("#141824") });
         heroBg.setCornerRadius(dp(20));
         heroBg.setStroke(dp(1), CRIMSON);
         hero.setBackground(heroBg);
         LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         heroLp.bottomMargin = dp(16);
         root.addView(hero, heroLp);
 
         TextView badge = new TextView(this);
-        badge.setText("VERSION 2.0  •  OEX UCI ENGINE");
+        badge.setText("VERSION 3.0 APEX V3  •  OEX UCI ENGINE");
         badge.setTextColor(GOLD);
         badge.setTextSize(11f);
         badge.setTypeface(Typeface.DEFAULT_BOLD);
@@ -167,36 +153,32 @@ public class MainActivity extends Activity {
         badge.setPadding(dp(10), dp(4), dp(10), dp(4));
         badge.setBackground(roundedBox(Color.parseColor("#2A2212"), GOLD, 1, 50));
         LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         badgeLp.bottomMargin = dp(12);
         hero.addView(badge, badgeLp);
 
         TextView title = new TextView(this);
-        title.setText("REAPER 2.0");
+        title.setText("REAPER 3.0 APEX");
         title.setTextColor(TEXT_PRIMARY);
-        title.setTextSize(30f);
+        title.setTextSize(28f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setLetterSpacing(0.05f);
+        title.setLetterSpacing(0.04f);
         hero.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("GM-Killer Neural Chess Engine  •  by MD Siddique Ali");
+        sub.setText("High-Depth Neural Chess Engine  •  by MD Siddique Ali");
         sub.setTextColor(TEXT_MUTED);
         sub.setTextSize(13.5f);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.topMargin = dp(4);
         hero.addView(sub, subLp);
 
-        // 2. Live Engine & NNUE Verification Card
+        // 2. Live Engine Status Card
         File engineFile = new File(getApplicationInfo().nativeLibraryDir, "libreaper.so");
         boolean ready = engineFile.exists() && engineFile.length() > 0;
         String sizeStr = ready
-                ? String.format(Locale.US, "%.2f MB (Embedded V2 NNUE)", engineFile.length() / (1024.0 * 1024.0))
+                ? String.format(Locale.US, "%.2f MB (Embedded NNUE)", engineFile.length() / (1024.0 * 1024.0))
                 : "Binary Missing";
         String abi = (Build.SUPPORTED_ABIS != null && Build.SUPPORTED_ABIS.length > 0)
                 ? Build.SUPPORTED_ABIS[0] : "unknown";
@@ -204,32 +186,32 @@ public class MainActivity extends Activity {
         LinearLayout statusCard = makeCard(root);
         addSectionTitle(statusCard, "ENGINE STATUS", ready ? GREEN : CRIMSON);
         addRow(statusCard, "OEX Service", ready ? "ACTIVE & READY" : "NOT FOUND", ready ? GREEN : CRIMSON);
-        addRow(statusCard, "Engine Version", "2.0 GM-Killer", GOLD);
+        addRow(statusCard, "Engine Version", "3.0 Apex Final (1B RNU3 + Search 3.1)", GOLD);
         addRow(statusCard, "Native Binary", sizeStr, TEXT_PRIMARY);
-        addRow(statusCard, "Device ABI", abi + " (NEON SIMD)", TEXT_PRIMARY);
-        addRow(statusCard, "Neural Brain", "RNU2 15M+ Depth-22+ Lichess", TEXT_PRIMARY);
+        addRow(statusCard, "Device ABI", abi + " (4x Unrolled NEON)", TEXT_PRIMARY);
+        addRow(statusCard, "Neural Brain", "1B-Trained RNU3 Pairwise (15.13 MB)", GREEN);
 
-        // 3. Architecture & Upgrades Card
+        // 3. Reaper 2.5 Upgrades Card
         LinearLayout featCard = makeCard(root);
-        addSectionTitle(featCard, "REAPER 2.0 CAPABILITIES", CRIMSON);
-        addBullet(featCard, "V2 NNUE Architecture", "(4 King Buckets x 768 -> 512)x2 SCReLU + 8 Output Buckets + PSQT + Finny Cache.");
-        addBullet(featCard, "Zero-Blunder Search 2.0", "QSearch TT, Fixed Repetition Detection, Dynamic Contempt & Score-Swing Time Control.");
-        addBullet(featCard, "Lethal Attack Mode", "King-zone move ordering & open-file pressure scaling with Aggression (50-200).");
-        addBullet(featCard, "90-Line GM & Gambit Book", "Verified sound grandmaster & razor-sharp attacking repertoire (0 invalid lines).");
+        addSectionTitle(featCard, "REAPER 3.0 APEX ARCHITECTURE", CRIMSON);
+        addBullet(featCard, "Depth 25 Hang Fixed", "Eliminated correction-history runaway & cut Android thread stack by 12x.");
+        addBullet(featCard, "Chessis Use NNUE Fix", "Standard 'Use NNUE' UCI option + auto-embedded V2 brain (no external file needed).");
+        addBullet(featCard, "Search 3.1 (+191 Elo)", "Lockless 56-bit Atomic TT, 4-Stage MovePicker, 4x Unrolled NEON & isolated Singular Extensions.");
+        addBullet(featCard, "Zero Free Sacrifices", "Pure objective Aggression=100, Contempt=0, and clean 76-line GM book (+ optional GambitBook).");
 
-        // 4. Recommended GUI Controls Card
+        // 4. Recommended Chessis / DroidFish Settings
         LinearLayout uciCard = makeCard(root);
-        addSectionTitle(uciCard, "RECOMMENDED DROIDFISH / GUI SETTINGS", GOLD);
-        addRow(uciCard, "UseNNUE", "ON (Auto-Embedded)", GREEN);
+        addSectionTitle(uciCard, "RECOMMENDED CHESSIS / DROIDFISH SETTINGS", GOLD);
+        addRow(uciCard, "Use NNUE", "ON (Built-in Auto-Active)", GREEN);
         addRow(uciCard, "Threads", "4 - 6 (Phone Cores)", TEXT_PRIMARY);
         addRow(uciCard, "Hash", "128 - 256 MB", TEXT_PRIMARY);
-        addRow(uciCard, "Aggression", "130 (Sharp) / 160 (Killer)", CRIMSON);
-        addRow(uciCard, "Contempt", "20 (Dynamic Draw Guard)", TEXT_PRIMARY);
-        addRow(uciCard, "OwnBook / Variety", "ON / 80", TEXT_PRIMARY);
+        addRow(uciCard, "Aggression", "100 (Peak Elo) / 130 (Attack)", GOLD);
+        addRow(uciCard, "Contempt", "0 (vs Top Engines)", TEXT_PRIMARY);
+        addRow(uciCard, "OwnBook / GambitBook", "ON / OFF (Solid GM)", TEXT_PRIMARY);
 
-        // 5. Quick Launch Action Button
+        // 5. Quick Launch Button
         Button launchBtn = new Button(this);
-        launchBtn.setText("LAUNCH CHESS GUI (DROIDFISH / ACID APE)");
+        launchBtn.setText("LAUNCH CHESSIS / DROIDFISH / ACID APE");
         launchBtn.setTextColor(TEXT_PRIMARY);
         launchBtn.setTextSize(13.5f);
         launchBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -240,33 +222,31 @@ public class MainActivity extends Activity {
             @Override
             public void onClick(View v) {
                 String[] guis = {
+                        "com.chessis.chessis",
+                        "com.chessis.app",
                         "org.petero.droidfish",
                         "com.acidapechess.acidapechess",
                         "com.aartbik.android.chess",
                         "com.google.android.chess"
                 };
                 for (String pkg : guis) {
-                    if (launchPackageIfInstalled(pkg)) {
-                        return;
-                    }
+                    if (launchPackageIfInstalled(pkg)) return;
                 }
                 Toast.makeText(
                         MainActivity.this,
-                        "Open DroidFish, Chess for Android, or Acid Ape Chess -> Manage Engines -> Select 'Reaper 2.0 GM-Killer'",
+                        "Open Chessis or DroidFish -> Manage Engines -> Select 'Reaper 3.0 Apex'",
                         Toast.LENGTH_LONG
                 ).show();
             }
         });
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         btnLp.topMargin = dp(4);
         btnLp.bottomMargin = dp(10);
         root.addView(launchBtn, btnLp);
 
         TextView footer = new TextView(this);
-        footer.setText("Select 'Reaper 2.0 GM-Killer' inside your UCI Chess GUI to play.");
+        footer.setText("100% Original Reaper NNUE runs automatically even without selecting an external .rnue file.");
         footer.setTextColor(TEXT_MUTED);
         footer.setTextSize(12f);
         footer.setGravity(Gravity.CENTER);

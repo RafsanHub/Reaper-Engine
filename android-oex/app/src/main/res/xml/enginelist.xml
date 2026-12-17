@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <enginelist>
-    <engine name="Reaper 2.0 GM-Killer" filename="libreaper.so" target="arm64-v8a" />
-    <engine name="Reaper 2.0 GM-Killer" filename="libreaper.so" target="armeabi-v7a" />
+    <engine name="Reaper 3.0 Apex" filename="libreaper.so" target="arm64-v8a" />
+    <engine name="Reaper 3.0 Apex" filename="libreaper.so" target="armeabi-v7a" />
 </enginelist>

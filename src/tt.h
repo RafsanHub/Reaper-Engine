@@ -1,25 +1,31 @@
 #pragma once
-// Reaper 2.0 — 4-Slot Cache-Line Bucketed Transposition Table with Static Eval & PV flags.
+// Reaper 3.0 Apex V3 — Lockless XOR-Protected 64-byte Cluster Transposition Table
+// 100% tear-free under multi-threaded Lazy SMP on ARM64 (Android) and x86_64 (Windows/Linux).
 
 #include "types.h"
+#include <atomic>
 #include <vector>
-#include <cstddef>
 
 enum TTFlag : uint8_t { TT_NONE = 0, TT_EXACT = 1, TT_ALPHA = 2, TT_BETA = 3 };
 
 struct TTEntry {
-    uint32_t key32;       // Upper 32 bits of Zobrist hash
-    Move     best_move;   // 32-bit encoded move
-    int16_t  score;       // Mate-normalized search score
-    int16_t  static_eval; // Raw static evaluation cache (or INF if unavailable)
-    int8_t   depth;       // Search depth
-    uint8_t  meta;        // bits 0..1: flag, bit 2: tt_pv, bits 3..7: generation (0..31)
-    uint16_t pad;
+    Move     best_move   = 0;
+    int16_t  score       = 0;
+    int16_t  static_eval = 0;
+    int8_t   depth       = 0;
+    uint8_t  meta        = 0; // bits 0..1: flag, bit 2: tt_pv, bits 3..7: generation (5 bits)
 };
-static_assert(sizeof(TTEntry) == 16, "TTEntry must be 16 bytes");
+
+// 16-byte lockless atomic slot with 56-bit Zobrist hash verification:
+//   payload       = best_move(24) | score(16) | static_eval(16) | meta(8)
+//   key_depth_xor = ((key & ~0xFFULL) | depth_u8) ^ payload
+struct TTSlot {
+    std::atomic<uint64_t> key_depth_xor{0};
+    std::atomic<uint64_t> payload{0};
+};
 
 struct alignas(64) TTCluster {
-    TTEntry entries[4];
+    TTSlot slots[4];
 };
 static_assert(sizeof(TTCluster) == 64, "TTCluster must fit one 64-byte cache line");
 
@@ -28,16 +34,35 @@ public:
     void resize(int mb);
     void clear();
     void new_search() { generation = (generation + 1) & 31; }
+
+    inline void prefetch(U64 key) const {
+#if defined(__GNUC__) || defined(__clang__)
+        if (!clusters.empty()) __builtin_prefetch(&clusters[key & mask]);
+#else
+        (void)key;
+#endif
+    }
+
     bool probe(U64 key, TTEntry& out) const;
     void store(U64 key, Move best_move, int score, int static_eval, int depth,
                uint8_t flag, bool tt_pv, int ply);
-    int hashfull() const;
+    int  hashfull() const;
 
     static inline uint8_t entry_flag(const TTEntry& e) { return e.meta & 3; }
     static inline bool    entry_pv(const TTEntry& e)   { return (e.meta & 4) != 0; }
     static inline uint8_t entry_age(const TTEntry& e)  { return e.meta >> 3; }
-    static inline int score_to_tt(int s, int ply)   { return (s > MATE_BOUND) ? (s + ply) : (s < -MATE_BOUND ? (s - ply) : s); }
-    static inline int score_from_tt(int s, int ply) { return (s > MATE_BOUND) ? (s - ply) : (s < -MATE_BOUND ? (s + ply) : s); }
+
+    static inline int score_to_tt(int score, int ply) {
+        if (score >  MATE_BOUND) return score + ply;
+        if (score < -MATE_BOUND) return score - ply;
+        return score;
+    }
+
+    static inline int score_from_tt(int score, int ply) {
+        if (score >  MATE_BOUND) return score - ply;
+        if (score < -MATE_BOUND) return score + ply;
+        return score;
+    }
 
 private:
     std::vector<TTCluster> clusters;

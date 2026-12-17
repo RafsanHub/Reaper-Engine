@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <queries>
+        <package android:name="com.chessis.chessis" />
+        <package android:name="com.chessis.app" />
         <package android:name="org.petero.droidfish" />
         <package android:name="com.google.android.chess" />
         <package android:name="com.aartbik.android.chess" />
@@ -23,7 +25,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- OEX Engine Discovery Intent for DroidFish, Chess for Android, Acid Ape, etc. -->
+            <!-- OEX Engine Discovery Intent for Chessis, DroidFish, Chess for Android, Acid Ape -->
             <intent-filter>
                 <action android:name="intent.chess.provider.ENGINE" />
                 <category android:name="android.intent.category.DEFAULT" />

@@ -1,5 +1,5 @@
 #pragma once
-// Reaper 2.0 GM-Killer — Core types, move encoding, bitboard helpers, and UCI options.
+// Reaper 2.5 Apex — Core types, move encoding, bitboard helpers, and UCI options.
 
 #include <cstdint>
 #include <string>
@@ -87,10 +87,11 @@ struct EngineOptions {
     int threads       = 1;      // Lazy SMP search threads
     int multi_pv      = 1;      // Number of lines to analyze
     int move_overhead = 20;     // Safety time buffer in ms
-    int aggression    = 130;    // 100=objective, 130=Reaper sharp attack, 200=all-out storm
-    int contempt      = 20;     // Draw avoidance factor (centipawns)
-    int book_variety  = 80;     // 0=most popular line, 100=max opening diversity
-    bool own_book     = true;   // Built-in GM & Sound-Gambit Opening Book
+    int aggression    = 100;    // 100=objective peak Elo, 130+=sharp attack mode
+    int contempt      = 0;      // 0=objective vs top engines, 20+=fight for wins vs weaker
+    int book_variety  = 70;     // 0=most solid main line, 100=max opening diversity
+    bool own_book     = true;   // Built-in Sound GM Opening Book (zero free pawns)
+    bool gambit_book  = false;  // Optional sharp gambit lines (King's/Evans/Benko/Smith-Morra)
     bool use_nnue     = false;  // Auto-enabled when reaper.rnue or embedded net loads
     std::string eval_file = "reaper.rnue";
     std::string book_file = "reaper_book.txt";
